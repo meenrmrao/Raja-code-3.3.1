@@ -1,0 +1,117 @@
+
+name: RAJA CODE STUDIO v3.3.1 APK Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Raja Code Studio APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+
+      - name: Install Android SDK Packages
+        shell: bash
+        run: |
+          set -e
+          yes | sdkmanager --licenses
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Find Exact v3.3.1 ZIP
+        id: project
+        shell: bash
+        run: |
+          set -e
+
+          ZIP="Raja-Code-Studio-v3.3.1-Version-Display.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "ERROR: Required ZIP not found!"
+            exit 1
+          fi
+
+          mkdir -p extracted
+          unzip -q "$ZIP" -d extracted
+
+          WRAPPER=$(find extracted -type f -name gradlew -print -quit)
+
+          if [ -z "$WRAPPER" ]; then
+            echo "ERROR: gradlew not found!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$WRAPPER")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Project directory: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
+      - name: Bundle Monaco Editor
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          bash tools/vendor-monaco.sh
+
+      - name: Build Debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          chmod +x gradlew
+          ./gradlew clean assembleDebug --stacktrace
+
+      - name: Verify APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: APK not generated!"
+            exit 1
+          fi
+
+          echo "APK BUILD SUCCESSFUL"
+          ls -lh "$APK"
+
+      - name: Upload Raja Code Studio APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RAJA-CODE-STUDIO-v3.3.1-APK
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Build Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Raja-Code-Studio-Build-Logs
+          path: |
+            extracted/**/app/build/reports/
+            extracted/**/app/build/outputs/logs/
+          if-no-files-found: ignore
