@@ -1,13 +1,9 @@
 
-name: Raja Code Studio v3.4.0 Android Build
+name: Raja Code Studio v3.5.0 Android Build
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - '**.zip'
-      - '.github/workflows/android-build.yml'
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,20 +11,19 @@ permissions:
 
 jobs:
   build:
-    name: Build Raja Code Studio APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -37,70 +32,55 @@ jobs:
         id: project
         shell: bash
         run: |
-          ZIP="Raja-Code-Studio-v3.4.0-AI-Streaming-Fix.zip"
-
-          if [ ! -f "$ZIP" ]; then
-            echo "ERROR: Required ZIP not found: $ZIP"
-            find . -maxdepth 2 -type f -iname '*.zip'
+          ZIP=$(find . -maxdepth 1 -type f -iname 'Raja-Code-Studio-v3.5.0-AI-Agent-Edition.zip' | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "Required v3.5.0 ZIP not found"
             exit 1
           fi
-
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
 
-      - name: Extract Project ZIP
+      - name: Extract Project
         run: |
           mkdir -p extracted
           unzip -q "${{ steps.project.outputs.zip }}" -d extracted
 
-          if [ ! -f "extracted/raja-code-studio/gradlew" ]; then
-            echo "ERROR: Gradle project not found"
-            find extracted -maxdepth 4 -type f | head -100
+      - name: Locate Project
+        id: project_dir
+        shell: bash
+        run: |
+          WRAPPER=$(find extracted -type f -name gradlew | head -n 1)
+          if [ -z "$WRAPPER" ]; then
+            echo "gradlew not found"
             exit 1
           fi
+          DIR=$(dirname "$WRAPPER")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          chmod +x "$WRAPPER"
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
           accept-android-sdk-licenses: 'true'
           log-accepted-android-sdk-licenses: 'false'
 
       - name: Install Android SDK Packages
         run: |
           sdkmanager --install \
+            "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
       - name: Bundle Monaco Editor
-        working-directory: extracted/raja-code-studio
+        working-directory: ${{ steps.project_dir.outputs.dir }}
         run: bash tools/vendor-monaco.sh
 
-      - name: Build Debug APK
-        working-directory: extracted/raja-code-studio
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug --stacktrace
+      - name: Build APK
+        working-directory: ${{ steps.project_dir.outputs.dir }}
+        run: ./gradlew --no-daemon assembleDebug --stacktrace
 
-      - name: Verify APK
-        run: |
-          APK="extracted/raja-code-studio/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK" || {
-            echo "APK not generated"
-            exit 1
-          }
-          ls -lh "$APK"
-
-      - name: Upload Raja Code Studio APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Raja-Code-Studio-v3.4.0-APK
-          path: extracted/raja-code-studio/app/build/outputs/apk/debug/app-debug.apk
+          name: Raja-Code-Studio-v3.5.0-APK
+          path: ${{ steps.project_dir.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-
-      - name: Upload Build Reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Raja-Code-Studio-Build-Reports
-          path: extracted/raja-code-studio/app/build/reports/
-          if-no-files-found: ignore
