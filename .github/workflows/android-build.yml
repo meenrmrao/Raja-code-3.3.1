@@ -39,8 +39,8 @@ jobs:
       - name: Install Android SDK Packages
         shell: bash
         run: |
-          set -e
-          yes | sdkmanager --licenses
+          set -euo pipefail
+
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-35" \
@@ -50,7 +50,7 @@ jobs:
         id: project
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
           ZIP="Raja-Code-Studio-v3.3.1-Version-Display.zip"
 
