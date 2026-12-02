@@ -1,5 +1,5 @@
 
-name: RAJA CODE STUDIO v3.3.1 APK Build
+name: RAJA CODE STUDIO v3.3.3 APK Build
 
 on:
   push:
@@ -40,22 +40,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Find Exact v3.3.1 ZIP
+      - name: Find Exact v3.3.3 ZIP
         id: project
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP="Raja-Code-Studio-v3.3.1-Version-Display.zip"
+          ZIP="Raja-Code-Studio-v3.3.3-AI-Engine-Fix.zip"
 
           if [ ! -f "$ZIP" ]; then
-            echo "ERROR: Required ZIP not found!"
+            echo "ERROR: Required v3.3.3 ZIP not found!"
             exit 1
           fi
 
@@ -77,8 +76,7 @@ jobs:
 
       - name: Bundle Monaco Editor
         working-directory: ${{ steps.project.outputs.dir }}
-        run: |
-          bash tools/vendor-monaco.sh
+        run: bash tools/vendor-monaco.sh
 
       - name: Build Debug APK
         working-directory: ${{ steps.project.outputs.dir }}
@@ -90,19 +88,13 @@ jobs:
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: APK not generated!"
-            exit 1
-          fi
-
-          echo "APK BUILD SUCCESSFUL"
+          test -f "$APK"
           ls -lh "$APK"
 
       - name: Upload Raja Code Studio APK
         uses: actions/upload-artifact@v4
         with:
-          name: RAJA-CODE-STUDIO-v3.3.1-APK
+          name: RAJA-CODE-STUDIO-v3.3.3-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
@@ -110,7 +102,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Raja-Code-Studio-Build-Logs
+          name: Raja-Code-Studio-v3.3.3-Build-Logs
           path: |
             extracted/**/app/build/reports/
             extracted/**/app/build/outputs/logs/
