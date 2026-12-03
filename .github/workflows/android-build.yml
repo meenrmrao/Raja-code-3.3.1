@@ -1,9 +1,10 @@
 
-name: Raja Code Studio v3.5.0 Android Build
+name: RAJA CODE STUDIO v3.6.0 - Android APK Build
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,76 +12,55 @@ permissions:
 
 jobs:
   build:
+    name: Build RAJA CODE STUDIO APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Setup Node
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: npm
 
-      - name: Find Project ZIP
-        id: project
-        shell: bash
-        run: |
-          ZIP=$(find . -maxdepth 1 -type f -iname 'Raja-Code-Studio-v3.5.0-AI-Agent-Edition.zip' | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "Required v3.5.0 ZIP not found"
-            exit 1
-          fi
-          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+      - name: Bundle Monaco Editor
+        run: bash tools/vendor-monaco.sh
 
-      - name: Extract Project
-        run: |
-          mkdir -p extracted
-          unzip -q "${{ steps.project.outputs.zip }}" -d extracted
-
-      - name: Locate Project
-        id: project_dir
-        shell: bash
-        run: |
-          WRAPPER=$(find extracted -type f -name gradlew | head -n 1)
-          if [ -z "$WRAPPER" ]; then
-            echo "gradlew not found"
-            exit 1
-          fi
-          DIR=$(dirname "$WRAPPER")
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          chmod +x "$WRAPPER"
-
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: 'true'
-          log-accepted-android-sdk-licenses: 'false'
 
-      - name: Install Android SDK Packages
+      - name: Install Android SDK packages
         run: |
           sdkmanager --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: Bundle Monaco Editor
-        working-directory: ${{ steps.project_dir.outputs.dir }}
-        run: bash tools/vendor-monaco.sh
+      - name: Make Gradle launcher executable
+        run: chmod +x ./gradlew
 
-      - name: Build APK
-        working-directory: ${{ steps.project_dir.outputs.dir }}
+      - name: Build Debug APK
         run: ./gradlew --no-daemon assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Verify APK exists
+        run: |
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Raja-Code-Studio-v3.5.0-APK
-          path: ${{ steps.project_dir.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          name: RAJA-CODE-STUDIO-v3.6.0-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
