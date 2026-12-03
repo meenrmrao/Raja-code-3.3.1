@@ -1,46 +1,67 @@
 
-name: RAJA CODE STUDIO - Android APK Build
+name: RAJA CODE STUDIO v3.6.0 APK Build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build RAJA CODE STUDIO APK
+    name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
-      - name: Checkout source
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Find Android Project Automatically
+      - name: Extract RAJA CODE STUDIO ZIP
         shell: bash
         run: |
-          echo "Searching for Android Gradle project..."
+          set -e
 
-          GRADLE_FILE=$(find . -maxdepth 6 \
+          ZIP_FILE="RAJA-CODE-STUDIO-v3.6.0-RAJA-AI-ONLINE-TERMUX.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: v3.6.0 ZIP file not found!"
+            echo "Available ZIP files:"
+            find . -maxdepth 2 -name "*.zip"
+            exit 1
+          fi
+
+          mkdir -p extracted-source
+          unzip -o "$ZIP_FILE" -d extracted-source
+
+          echo "ZIP extracted successfully"
+          find extracted-source -maxdepth 4 -type f | head -150
+
+      - name: Find Android Project
+        shell: bash
+        run: |
+          set -e
+
+          GRADLE_FILE=$(find extracted-source \
+            -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) \
             -not -path "*/.gradle/*" \
             -print -quit)
 
           if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: Android Gradle project not found!"
-            echo "Repository files:"
-            find . -maxdepth 4 -type f | head -200
+            echo "ERROR: Android Gradle project not found inside ZIP!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLE_FILE")
-          echo "ANDROID_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Android project found: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Android project found:"
+          echo "$PROJECT_DIR"
           ls -la "$PROJECT_DIR"
 
       - name: Set up Java 17
@@ -62,7 +83,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK
         run: |
           sdkmanager --install \
             "platform-tools" \
@@ -72,18 +93,18 @@ jobs:
       - name: Bundle Monaco Editor
         shell: bash
         run: |
-          cd "$ANDROID_PROJECT_DIR"
+          cd "$PROJECT_DIR"
 
           if [ -f tools/vendor-monaco.sh ]; then
             bash tools/vendor-monaco.sh
           else
-            echo "Monaco vendor script not found. Skipping."
+            echo "Monaco script not found. Skipping."
           fi
 
       - name: Build Debug APK
         shell: bash
         run: |
-          cd "$ANDROID_PROJECT_DIR"
+          cd "$PROJECT_DIR"
 
           if [ -f gradlew ]; then
             chmod +x gradlew
@@ -95,24 +116,26 @@ jobs:
       - name: Verify APK
         shell: bash
         run: |
-          cd "$ANDROID_PROJECT_DIR"
+          cd "$PROJECT_DIR"
 
           APK=$(find app/build/outputs/apk/debug \
-            -name "*.apk" -type f -print -quit)
+            -type f -name "*.apk" -print -quit)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: Debug APK not generated!"
+            echo "APK not generated!"
             exit 1
           fi
 
-          echo "APK BUILD SUCCESSFUL"
+          echo "BUILD SUCCESSFUL"
           ls -lh "$APK"
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
 
-      - name: Upload Debug APK
+          mkdir -p "$GITHUB_WORKSPACE/final-apk"
+          cp "$APK" "$GITHUB_WORKSPACE/final-apk/RAJA-CODE-STUDIO-v3.6.0.apk"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: RAJA-CODE-STUDIO-DEBUG-APK
-          path: ${{ env.ANDROID_PROJECT_DIR }}/${{ env.APK_PATH }}
+          name: RAJA-CODE-STUDIO-v3.6.0-APK
+          path: final-apk/RAJA-CODE-STUDIO-v3.6.0.apk
           if-no-files-found: error
           retention-days: 14
